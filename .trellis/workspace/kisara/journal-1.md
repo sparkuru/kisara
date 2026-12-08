@@ -1019,3 +1019,33 @@ left unchanged. No deployment, account operation, merge or push was performed.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 31: Ship configurable 60s news provider
+<!-- trellis-session: v=2 fp=d960a2ac47cf66ba -->
+
+**Date**: 2026-12-08
+**Task**: Ship configurable 60s news provider
+**Branch**: `keiyaku-no-kisu`
+
+### Summary
+
+Deployed the 60s default to the running OneBot preview, verified readiness and an isolated news render, and archived the task as 497984c.
+
+### Main Changes
+
+- Added provider and endpoint selection with isolated caches and publication-delay handling.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `241f02d` | feat(news): add configurable 60s provider |
+
+### Testing
+
+- [OK] Full: 1372 passed, 7 skipped; final focused: 479 passed; expanded news: 92 passed; deployed-container 60s PNG smoke passed.
+
+### Status
+
+[OK] **Completed**

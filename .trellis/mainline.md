@@ -1,5 +1,13 @@
 # Trellis Mainline
 
+## Completed daily news provider — 2026-12-08
+
+- Task: [news-60s-provider](tasks/archive/2026-12/12-08-news-60s-provider/task.json); [requirements](tasks/archive/2026-12/12-08-news-60s-provider/prd.md), [validation and deployment evidence](tasks/archive/2026-12/12-08-news-60s-provider/validation.md).
+- Delivered: 60s is the default news source; each engine can select LyToday or configure a trusted 60s endpoint. Provider-specific caches, dated publication-delay fallback and source attribution are preserved.
+- Verification: full suite 1,372 passed, 7 skipped, with 3 existing dependency warnings; final-source focused cross-layer suite 479 passed and expanded news suite 92 passed. The full suite began before the final URL and source-label hardening, which the focused tests cover.
+- User authorized the work commit, deployment and restart of the running bot, and task archival. Work commit: `241f02d`; archive commit: `497984c`, with the required single Codex trailer. The task was direct work on `keiyaku-no-kisu`, never PR-backed; the documented archive branch-validation exception records that fact.
+- The OneBot preview image was rebuilt and its application recreated; readiness and the OneBot WebSocket succeeded. The deployed container selected `60s` and generated the current brief as a PNG using temporary storage. NapCat kept its existing uptime. No QQ message was sent and the separately paused Telegram work remains paused.
+
 ## Completed QQ login QR logs — 2026-10-31
 
 - Task: [qq-login-terminal-qr](tasks/archive/2026-10/10-26-qq-login-terminal-qr/task.json),
