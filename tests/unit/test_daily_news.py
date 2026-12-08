@@ -90,7 +90,7 @@ def _service(
         cache_dir=tmp_path / "daily-news", cache_days=cache_days, reader=reader,
         clock=lambda: datetime(2026, 9, 24, 8, tzinfo=timezone(timedelta(hours=8))),
         renderer=renderer or (lambda day, page: _png()),
-        temp_dir=tmp_path / "raw-html",
+        temp_dir=tmp_path / "raw-html", provider="lylme",
     )
 
 
@@ -592,6 +592,7 @@ def test_clear_cache_selects_the_china_standard_time_day(tmp_path: Path) -> None
     service = DailyNews(
         cache_dir=cache, temp_dir=raw, reader=reader,
         clock=lambda: datetime(2026, 9, 24, 20, tzinfo=timezone.utc),
+        provider="lylme",
     )
 
     assert service.clear_cache()

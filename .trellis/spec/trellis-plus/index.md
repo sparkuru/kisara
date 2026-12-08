@@ -29,6 +29,7 @@ Pulse; policy discovery does not authorize task creation or implementation.
 | [Bilibili video export](video-export.md) | Changing quoted video export, Bilibili sessions, worker limits, native receipts, or shared media transport |
 | [Public command features](public-features.md) | Changing per-engine public lists, command allow exceptions or Telegram /tguid |
 | [Configuration and storage](configuration-storage.md) | Changing configuration, HTTP, cache, SQLite, files, or deployment paths |
+| [Daily news providers](news-providers.md) | Changing news source selection, API validation, attribution, or provider caches |
 | [Engine configuration roots](engine-config.md) | Changing config directories, entrypoint selection, mounts or private-file migration |
 | [Canonical command entry](cli-entrypoints.md) | Changing kisara.sh, deployment/preview lifecycle and identity, offline routes or retired root scripts |
 | [Setu archive storage](setu-storage.md) | Changing archive filenames, collisions, publication, or media naming compatibility |

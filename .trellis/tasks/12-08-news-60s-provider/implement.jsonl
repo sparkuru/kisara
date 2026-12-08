@@ -1,0 +1,12 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Apply project contracts for news provider implementation and validation"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Apply project contracts for news provider implementation and validation"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Apply project contracts for news provider implementation and validation"}
+{"file": ".trellis/spec/trellis-plus/index.md", "reason": "Apply project contracts for news provider implementation and validation"}
+{"file": ".trellis/spec/trellis-plus/architecture.md", "reason": "Apply project contracts for news provider implementation and validation"}
+{"file": ".trellis/spec/trellis-plus/configuration-storage.md", "reason": "Apply project contracts for news provider implementation and validation"}
+{"file": ".trellis/spec/trellis-plus/validation.md", "reason": "Apply project contracts for news provider implementation and validation"}
+{"file": ".trellis/spec/trellis-plus/development-principles.md", "reason": "Apply project contracts for news provider implementation and validation"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Apply project contracts for news provider implementation and validation"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Apply project contracts for news provider implementation and validation"}
+{"file": ".trellis/spec/trellis-plus/news-providers.md", "reason": "Daily provider configuration, freshness, cache and attribution contract"}
+{"file": ".trellis/spec/trellis-plus/workflow.md", "reason": "Task loading, delivery and archival policy"}

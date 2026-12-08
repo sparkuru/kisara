@@ -8,6 +8,9 @@ from typing import Dict, FrozenSet, Mapping, Optional, Tuple
 from urllib.parse import urlsplit
 
 from kisara.bot.features import FEATURES
+from kisara.shared.news import (
+    DEFAULT_NEWS_API_URL, NEWS_PROVIDER_60S, NEWS_PROVIDERS, valid_news_api_url,
+)
 from .export import ExportConfig
 
 from .feature_files import (
@@ -82,6 +85,8 @@ class Settings:
     public_features: FrozenSet[str] = frozenset()
     news_push_retry_seconds: int = 60
     export_video: ExportConfig = field(default_factory=ExportConfig)
+    news_provider: str = NEWS_PROVIDER_60S
+    news_api_url: str = DEFAULT_NEWS_API_URL
 
     @property
     def config_root(self) -> Path:
@@ -256,6 +261,12 @@ class Settings:
         ):
             raise ConfigurationError("news.font_paths must be a list of nonempty font paths.")
         news_font_paths = tuple(path.strip() for path in font_paths)
+        news_provider = string(news_file, "provider", lambda: NEWS_PROVIDER_60S, "news")
+        if news_provider not in NEWS_PROVIDERS:
+            raise ConfigurationError("news.provider must be one of: {}.".format(", ".join(NEWS_PROVIDERS)))
+        news_api_url = string(news_file, "api_url", lambda: DEFAULT_NEWS_API_URL, "news")
+        if not valid_news_api_url(news_api_url):
+            raise ConfigurationError("news.api_url must be an absolute HTTP(S) endpoint without credentials, query or fragment.")
         group_overrides = _merge_feature_group_overrides(
             group_overrides, chat_file, tarot_file, allowed_groups
         )
@@ -271,6 +282,8 @@ class Settings:
             "news_cache_days": news_cache_days,
             "news_cache_dir": news_cache_dir,
             "news_font_paths": news_font_paths,
+            "news_provider": news_provider,
+            "news_api_url": news_api_url,
             "state_dir": state_dir,
             "admin_users": admin_users,
             "group_overrides": group_overrides,

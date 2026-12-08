@@ -1,38 +1,37 @@
-"""Render, cache, and serve the daily LyToday brief for /news.
+"""Render, cache, and serve a configurable daily brief for /news.
 
-/news, /brief, and legacy news aliases return a PNG built from today's LyToday
-HTML page. It includes the 15 headlines, visible trend lists, historical items,
-almanac, and daily quote. The first request validates the page date and
-headlines, keeps the source HTML temporarily in /tmp, and writes YYYYMMDD.png;
-later requests reuse a valid image for the China Standard Time day. OneBot
-sends the image, which credits https://60s.lylme.com/ at its top. The official
-adapter replies with its date and source URL. Telegram uploads a captioned PNG
-document from DailyNewsResult.png_bytes(), preserving date/source/fallback warning.
+/news, /brief, and legacy news aliases use the 60s JSON API by default. Its
+daily headlines and saying are rendered into a PNG; the optional LyToday HTML
+provider also supplies trend lists, historical items and an almanac. Each
+provider's current-day images are cached separately, with the API endpoint
+included in the cache identity. OneBot sends the image, the official adapter
+replies with its date and source URL, and Telegram uploads a captioned PNG.
 config/<engine>/features/news/config.toml
 controls independent enabled/push_enabled switches (both default true),
-cache_days (default 7), optional cache_dir, and ordered font_paths
+provider, optional api_url, cache_days (default 7), cache_dir, and font_paths
 (the first CJK-capable file is selected, with bundled fonts as fallback).
 The local default is data/daily-news;
 Compose sets /app/state/daily-news in its persistent kisara_state volume.
 Expired dated images are pruned.
 
 The manual cache-clearing alias (see bot/dispatcher.py), also routed as
-/news-clear, removes only today's PNG and temporary HTML under the same lock
+/news-clear, removes today's selected-provider PNG and any LyToday HTML under the same lock
 as generation. Authorized private messages and enabled, allowed groups can
 use it without arguments. It replies with a cleared or empty result, without
 fetching, rendering, or creating directories. The next /news request fetches
 and renders again. Historical files and scheduled delivery records remain
 unchanged; filesystem failures return a feature error rather than success.
 
-The temporary HTML cache is scoped to the current operating-system user and
+The LyToday HTML cache is scoped to the current operating-system user and
 prunes older pages on the next HTML read. A stale page date is rejected. A
 current-day page with LyToday's unpublished-news notice and 15 valid headlines
 returns yesterday's brief with the original warning in text and above the
 PNG's headlines. The result keeps its own immutable PNG bytes in memory;
 fallback HTML and PNG are never published as today's cache. Every later
 fallback request refetches, and published news resumes normal dated caching.
-Invalid or fallback cached HTML is discarded and fetched again. Failed fetches
-are not cached. No database is used for source content.
+Invalid or fallback cached HTML is discarded and fetched again. The API's
+yesterday response also produces a dated, warned, uncached fallback. Failed
+fetches are not cached. No database is used for source content.
 
 Optional OneBot daily push uses push_groups (allowed groups with groups enabled)
 and push_users (canonical positive decimal QQ strings in KISARA_ALLOWED_USERS).
@@ -67,6 +66,7 @@ mounts; its manual and scheduled switches remain independent.
 """
 
 import base64
+import hashlib
 import io
 import os
 import re
@@ -83,6 +83,10 @@ from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 from PIL.PngImagePlugin import PngInfo
 
 from kisara.infrastructure.integrations.http import HttpReader, RemoteServiceError
+from kisara.shared.news import (
+    DEFAULT_NEWS_API_URL, NEWS_PROVIDER_60S, NEWS_PROVIDER_LYTODAY,
+    NEWS_PROVIDERS, valid_news_api_url,
+)
 from kisara.utils.files import atomic_write_bytes
 from kisara.utils.pangu import pangu
 from kisara.utils.text import wrap_text
@@ -118,6 +122,7 @@ class DailyPage:
     calendar_title: str
     quote_title: str
     notice: str = ""
+    source_url: str = SOURCE_URL
 
 
 @dataclass(frozen=True)
@@ -128,6 +133,7 @@ class DailyNewsResult:
     image_path: Optional[Path]
     image_bytes: bytes = b""
     notice: str = ""
+    source_url: str = SOURCE_URL
 
     @property
     def text(self) -> str:
@@ -135,9 +141,9 @@ class DailyNewsResult:
 
         if self.notice:
             return "{}\nDaily news page for {}\nSource: {}".format(
-                self.notice, self.day.isoformat(), SOURCE_URL,
+                self.notice, self.day.isoformat(), self.source_url,
             )
-        return "Daily news for {}\nSource: {}".format(self.day.isoformat(), SOURCE_URL)
+        return "Daily news for {}\nSource: {}".format(self.day.isoformat(), self.source_url)
 
     def png_bytes(self) -> bytes:
         """Return platform-neutral PNG bytes, including immutable warned fallbacks."""
@@ -159,7 +165,7 @@ class DailyNewsResult:
 
 
 class DailyNews:
-    """Cache published LyToday news and refetch labeled fallback briefs."""
+    """Cache published news and refetch labeled fallback briefs."""
 
     def __init__(
         self,
@@ -170,12 +176,23 @@ class DailyNews:
         renderer: Optional[Callable[[date, DailyPage], bytes]] = None,
         temp_dir: Optional[Path] = None,
         font_paths: Optional[Sequence[str]] = None,
+        provider: str = NEWS_PROVIDER_60S,
+        api_url: str = DEFAULT_NEWS_API_URL,
     ) -> None:
         """Configure cache retention and replaceable provider/render boundaries."""
 
         if cache_days < 1:
             raise ValueError("cache_days must be positive")
+        if provider not in NEWS_PROVIDERS:
+            raise ValueError("Unsupported daily news provider.")
+        if not valid_news_api_url(api_url):
+            raise ValueError("Invalid daily news API URL.")
+        self._provider = provider
+        self._source_url = api_url if provider == NEWS_PROVIDER_60S else SOURCE_URL
         self._cache_dir = Path(cache_dir)
+        if provider == NEWS_PROVIDER_60S:
+            endpoint_hash = hashlib.sha256(api_url.encode("utf-8")).hexdigest()
+            self._cache_dir = self._cache_dir / NEWS_PROVIDER_60S / endpoint_hash
         self._cache_days = cache_days
         self._reader = reader or HttpReader()
         self._clock = clock or (lambda: datetime.now(CHINA_TIME))
@@ -200,34 +217,39 @@ class DailyNews:
                 self._cache_dir.mkdir(parents=True, exist_ok=True)
                 self._prune(today)
                 if _valid_png(path):
-                    return DailyNewsResult(today, path)
-                page = self._load_page(today)
-                image = self._renderer(today, page)
+                    return DailyNewsResult(today, path, source_url=self._source_url)
+                if self._provider == NEWS_PROVIDER_60S:
+                    published, page = _api_page(
+                        self._reader.get_json(self._source_url), today, self._source_url,
+                    )
+                else:
+                    published, page = today, self._load_page(today)
+                image = self._renderer(published, page)
                 if not _valid_png_bytes(image):
                     raise RemoteServiceError("Daily news renderer returned an invalid PNG.")
                 if page.notice:
-                    return DailyNewsResult(today, None, bytes(image), page.notice)
+                    return DailyNewsResult(published, None, bytes(image), page.notice, self._source_url)
                 atomic_write_bytes(path, image)
             except OSError as error:
                 raise RemoteServiceError("Daily news cache is unavailable.") from error
-        return DailyNewsResult(today, path)
+        return DailyNewsResult(today, path, source_url=self._source_url)
 
     def clear_cache(self) -> bool:
-        """Remove today's PNG and HTML, returning whether either was removed."""
+        """Remove today's selected-provider cache without fetching or rendering."""
 
         with self._lock:
             today = self._clock().astimezone(CHINA_TIME).strftime("%Y%m%d")
             removed = False
-            try:
-                self._validate_temp_dir()
-            except FileNotFoundError:
-                pass
-            except OSError as error:
-                raise RemoteServiceError("Daily news cache could not be cleared.") from error
-            for path in (
-                self._cache_dir / "{}.png".format(today),
-                self._temp_dir / "{}.html".format(today),
-            ):
+            paths = [self._cache_dir / "{}.png".format(today)]
+            if self._provider == NEWS_PROVIDER_LYTODAY:
+                try:
+                    self._validate_temp_dir()
+                except FileNotFoundError:
+                    pass
+                except OSError as error:
+                    raise RemoteServiceError("Daily news cache could not be cleared.") from error
+                paths.append(self._temp_dir / "{}.html".format(today))
+            for path in paths:
                 try:
                     path.unlink()
                 except FileNotFoundError:
@@ -399,6 +421,41 @@ class _DailyPageParser(HTMLParser):
         self._parts = []
 
 
+def _api_page(payload: object, today: date, source_url: str) -> Tuple[date, DailyPage]:
+    """Validate the API's dated news and map it into the shared rendering model."""
+
+    if not isinstance(payload, dict) or payload.get("code") != 200:
+        raise RemoteServiceError("Daily news API returned an invalid response.")
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise RemoteServiceError("Daily news API returned an invalid response.")
+    raw_date = data.get("date")
+    if not isinstance(raw_date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_date):
+        raise RemoteServiceError("Daily news API returned an invalid date.")
+    try:
+        published = datetime.strptime(raw_date, "%Y-%m-%d").date()
+    except ValueError as error:
+        raise RemoteServiceError("Daily news API returned an invalid date.") from error
+    if published not in (today, today - timedelta(days=1)):
+        raise RemoteServiceError("Today's daily news is not yet available.")
+    headlines = data.get("news")
+    if not isinstance(headlines, list) or not 1 <= len(headlines) <= 30 or any(
+        not isinstance(item, str) or not item.strip() or len(item.strip()) > 300
+        for item in headlines
+    ):
+        raise RemoteServiceError("Daily news API returned invalid headlines.")
+    quote = data.get("tip", "")
+    if not isinstance(quote, str) or len(quote) > 500:
+        raise RemoteServiceError("Daily news API returned an invalid saying.")
+    return published, DailyPage(
+        headlines=tuple("{}、{}".format(index, item.strip()) for index, item in enumerate(headlines, 1)),
+        hot_sections=(), history=(), calendar=(), quote=quote.strip(),
+        news_title="60秒读懂世界", hot_title="实时热搜", history_title="历史上的今天",
+        calendar_title="今日黄历", quote_title="每日一语",
+        notice=UNPUBLISHED_NOTICE if published != today else "", source_url=source_url,
+    )
+
+
 def _page_for_today(html: str, today: date) -> DailyPage:
     """Validate today's page and separate a known warning from fallback headlines."""
 
@@ -543,14 +600,24 @@ def render_news_image(
     title = "60s Daily News"
     title_x = (width - draw.textlength(title, font=title_font)) / 2
     draw.text((title_x, 49), title, font=title_font, fill="white")
-    source_label = "© Source: " + SOURCE_URL
+    source_label = "© Source: " + page.source_url
     weekday_label = "{} / 星期{}".format(
         day.isoformat(), "一二三四五六日"[day.weekday()],
     )
     if page.notice:
         weekday_label = "Page: " + weekday_label
-    draw.text((52, 134), source_label, font=metadata_font, fill="#dce8f5")
     date_x = width - 52 - draw.textlength(weekday_label, font=metadata_font)
+    available_source_width = date_x - 68
+    if draw.textlength(source_label, font=metadata_font) > available_source_width:
+        first, last = 0, len(source_label)
+        while first < last:
+            middle = (first + last + 1) // 2
+            if draw.textlength(source_label[:middle] + "…", font=metadata_font) <= available_source_width:
+                first = middle
+            else:
+                last = middle - 1
+        source_label = source_label[:first] + "…"
+    draw.text((52, 134), source_label, font=metadata_font, fill="#dce8f5")
     draw.text((date_x, 134), weekday_label, font=metadata_font, fill="#dce8f5")
     y = 216
     for line, font, color, indent, step, centered in rows:

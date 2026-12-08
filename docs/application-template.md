@@ -82,9 +82,9 @@ OneBot 在进入普通分发前，还会处理已授权用户的引用图片导�
 | `/chat` 与普通消息回复 | `application/services/chat.py` | 打包短语库；按全局及群组策略匹配，随机触发；`cute`、`tsundere` CSV 与 `mixed` JSON |
 | `/tarot` | `application/services/tarot.py` | 打包 78 张牌和牌阵；按实例、用户、中国标准时间日期生成稳定结果；本地图像仅在 OneBot 发送 |
 | `/wallpaper`、`/ba`、`/source`、`/music`、`/love` | `application/services/public.py`；`infrastructure/integrations/http.py` | 外部 HTTP 服务；`/source` 需图片和密钥，`/music`、`/love` 需各自配置 |
-| `/news` | `application/services/daily_news.py` | Render a dated cached PNG for OneBot. A current-day page with LyToday's unpublished notice and 15 valid headlines sends yesterday's brief with a prominent warning in text and PNG; fallback bytes remain in memory without HTML/PNG cache publication. Each fallback request refetches, and later published news caches normally. Stale page dates and malformed actual headlines remain errors. Successful fallback push completes today's delivery; manual `/news` can retrieve later updates. |
-| `清除新闻缓存` | `bot/dispatcher.py` → `application/services/daily_news.py` 的 `clear_cache()` | 沿用用户/群白名单；无需参数，可带 `#`；仅删除中国标准时间当天的 PNG 和临时 HTML，与生成操作共用锁。不立即抓取或发送，下次请求新闻时重新获取并生成；不影响历史文件或定时推送记录。无缓存时正常回复，文件删除失败或临时目录不安全时返回错误。 |
-| 定时新闻推送 | OneBot 适配器的 `_run_daily_news()`；`infrastructure/persistence/news_delivery.py` | 仅 OneBot；`push_groups` 与个人 QQ 号 `push_users` 共用中国标准时间 `push_time`；群和个人完成记录在 SQLite 中分别去重，个人推送不要求开启群功能 |
+| `/news` | `application/services/daily_news.py` | Render a dated PNG from the selected provider: 60s JSON by default or the LyToday HTML page. The latter also includes trends, history and almanac. A warned yesterday fallback is held in memory and refetched until publication; successful scheduled delivery still completes the current day. |
+| `清除新闻缓存` | `bot/dispatcher.py` → `application/services/daily_news.py` 的 `clear_cache()` | 沿用用户/群白名单；无需参数，可带 `#`；仅删除当前数据源中国标准时间当天的 PNG，LyToday 模式还删除其临时 HTML，与生成操作共用锁。不立即抓取或发送；不影响其他数据源、历史文件或定时推送记录。 |
+| 定时新闻推送 | OneBot 适配器的 `_run_daily_news()`；`application/services/news_push.py` | OneBot 和 Telegram 各自使用 `push_groups`、`push_users` 与中国标准时间 `push_time`；两者分别记录投递状态，个人推送不要求开启群功能 |
 | `/recall` | `bot/dispatcher.py` 与 OneBot 适配器 | 仅 OneBot；引用机器人消息，群内需管理员、群主或配置的管理员用户 |
 | `/export-img`、`导出`、`转图片` 等 | `application/services/export_img.py`；OneBot 适配器 | 仅 OneBot；将被引用的图片作为文件附件发送，无持久化 |
 | `保存`、`setu`、`/setu`、`直接保存`、`/setu on`、`/setu off` | `application/services/setu.py`; `infrastructure/persistence/setu.py`, `setu_files.py` | Authorized OneBot private chats only. Manual quoted forwards/files retain confirmation (default 60s) or direct-save behavior. `/setu on` automatically saves subsequent merged forwards with source-quoted start/result notices; `/setu off` stops new automatic acceptance. Activation is per instance/user in memory, survives reconnect and resets on process restart. Standalone media/files do not auto-save. Existing SQLite batch checkpoints and result-based failed-item retries remain unchanged. |
@@ -141,7 +141,7 @@ OneBot 在进入普通分发前，还会处理已授权用户的引用图片导�
 
 | 任务 | 调度位置 | 执行与恢复方式 |
 | --- | --- | --- |
-| 每日新闻 | `bot/adapters/onebot_v11.py` 的 `_run_daily_news()` | 群 `push_groups` 和个人 QQ 号 `push_users` 共用 UTC+8 时间，默认 10:30；到点后筛选未发送群与个人，在线程池获取一次新闻，再逐个发送；成功后分别写入 `NewsDeliveryStore` 的群表与个人表。有待发送目标的轮次结束后等待 15 分钟再检查；全部已记录完成后等待次日。个人目标须在 `KISARA_ALLOWED_USERS`，无需开启群功能。到点后启动会补发当天，不补发历史日期。 |
+| 每日新闻 | `bot/adapters/onebot_v11.py` 的 `_run_daily_news()` | 群 `push_groups` 和个人 QQ 号 `push_users` 共用 UTC+8 时间，默认 10:30；到点后筛选未发送群与个人，在线程池获取一次新闻，再逐个发送；成功后分别写入 `NewsDeliveryStore` 的群表与个人表。失败后按 `push_retry_seconds` 重试，默认 60 秒；全部已记录完成后等待次日。个人目标须在 `KISARA_ALLOWED_USERS`，无需开启群功能。到点后启动会补发当天，不补发历史日期。Telegram 使用独立投递记录，详见操作文档。 |
 | setu 确认维护 | `application/services/setu.py` 的 `Setu.run(gateway)` | 每轮结束后等待 1 秒；处理确认过期、未发出的首次提示和提示重试。失败提示间隔 30 秒重试，默认确认期限为 60 秒；重连时将中断的 `saving` 恢复为 `awaiting`，供用户重新确认，不自动保存。 |
 | TgSetu durable file queue | `application/services/tgsetu.py` through `TgSetu.run(gateway)` | Own bounded async transfer workers; short album metadata grouping does not close acceptance. Preserve activation and saved-file checkpoints across restart; cancel/join workers before SDK shutdown. |
 

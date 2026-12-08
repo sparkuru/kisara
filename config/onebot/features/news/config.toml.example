@@ -1,5 +1,9 @@
 enabled = true
 push_enabled = true
+# 60s is the default daily API (news and daily saying); lylme also includes trends, history and almanac.
+provider = "60s" # Set to "lylme" to retain the previous HTML source.
+# api_url = "http://60s:4399/v2/60s" # Optional self-hosted 60s endpoint; defaults to https://60s.viki.moe/v2/60s.
+# The public 60s instance has limited quota. Restart the bot after changing the source.
 # Every target must be in KISARA_ALLOWED_GROUPS, with groups enabled.
 push_groups = []
 # Personal QQ numbers as strings; every target must be in KISARA_ALLOWED_USERS.
@@ -18,4 +22,4 @@ cache_days = 7
 # Compose mounts shared config/fonts/ at /app/config/fonts/ for every bot.
 # font_paths = ["/app/config/fonts/YourFont.ttf"]
 # After changing font_paths, restart the active bot service; no image rebuild is needed.
-# Remove today's cached PNG from the news cache directory to regenerate it with the new font.
+# Send /news-clear to regenerate today's selected-provider image with the new font.

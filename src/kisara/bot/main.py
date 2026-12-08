@@ -117,6 +117,7 @@ def main() -> int:
     daily_news = DailyNews(
         cache_dir=Path(settings.news_cache_dir), cache_days=settings.news_cache_days,
         font_paths=settings.news_font_paths or None,
+        provider=settings.news_provider, api_url=settings.news_api_url,
     ) if settings.news_enabled or settings.news_push_enabled else None
     tarot_reader = None
     if settings.tarot_enabled and settings.engine != "telegram":

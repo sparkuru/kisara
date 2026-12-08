@@ -307,7 +307,7 @@ existing journal/confirmation protections.
 | Optional tarot art | `data/kisara/tarotCards` | `/app/tarot-cards`, read-only for Kisara/NapCat |
 | QQ login and NapCat config | `data/napcat/QQ`, `data/napcat/config` | `/app/.config/QQ`, `/app/napcat/config`; sensitive persistent data |
 
-Daily news already uses `/tmp/kisara-daily-news-<uid>/` for temporary HTML;
+The LyToday news provider uses `/tmp/kisara-daily-news-<uid>/` for temporary HTML;
 retain that existing path unless a task deliberately changes it. `/tmp` is not
 a database or permanent archive. Host `data/kisara` is not the Compose state
 volume. New paths require host/container mapping, permissions, retention,
@@ -548,33 +548,24 @@ dispatch deduplication precedes cache access. No separate admin policy applies.
 
 ### Signatures
 
-`DailyNews.clear_cache() -> bool` returns whether either current-day cache file
-was removed. The route accepts no arguments and returns a handled text reply
-for both removed and empty outcomes.
+`DailyNews.clear_cache() -> bool` returns whether the selected provider's current-day cache was removed. In LyToday mode there are two possible cache files. The route accepts no arguments and returns a handled text reply for both removed and empty outcomes.
 
 ### Contracts
 
-Determine the date in UTC+8, then unlink only `<cache_dir>/YYYYMMDD.png` and
-`<temp_dir>/YYYYMMDD.html` under the same service lock as `get()`. Do not create
-directories, fetch news, or render during clearing. Validate any existing
-temporary directory's owner, restrictive mode, and non-symlink directory type
-before deleting either file. Missing files/directories are normal empty state.
-Preserve historical/unrelated files and scheduled delivery SQLite records.
-The next news request fetches and renders again: deleting only the PNG would
-reuse stale HTML. Clearing a shared cache affects all users of that service.
+Determine the date in UTC+8. For LyToday, unlink only `<cache_dir>/YYYYMMDD.png` and `<temp_dir>/YYYYMMDD.html`; for 60s, unlink only the selected endpoint's PNG as specified in [daily news providers](news-providers.md). Use the same service lock as `get()`. Do not create directories, fetch news, or render during clearing. For LyToday, validate any existing temporary directory's owner, restrictive mode, and non-symlink directory type before deleting either file. Missing files/directories are normal empty state. Preserve historical/unrelated files and scheduled delivery SQLite records. The next news request fetches and renders again; for LyToday deleting only the PNG would reuse stale HTML. Clearing a shared cache affects all users of that service.
 
 ### Validation and error matrix
 
 | Condition | Outcome |
 | --- | --- |
 | At least one dated file removed | `handled`, cleared confirmation |
-| Both dated files missing | `handled`, empty-cache reply |
+| Selected provider's dated cache missing | `handled`, empty-cache reply |
 | Command arguments present | `CommandInputError`, no deletion |
 | Unauthorized sender/group or duplicate message | `unhandled`, no cache access |
-| Existing temporary directory unsafe | `RemoteServiceError`, no deletion |
+| LyToday temporary directory unsafe | `RemoteServiceError`, no deletion |
 | Filesystem deletion failure | `RemoteServiceError`, no successful confirmation |
 
-Deletion is not a transaction across two files: an I/O failure after the first
+LyToday deletion is not a transaction across two files: an I/O failure after the first
 unlink can leave partial clearing. Report the error and allow a fresh clearing
 request to retry; never reset scheduled delivery records as recovery.
 
@@ -594,7 +585,7 @@ failures, and enabled-feature help visibility.
 
 ### Wrong versus correct
 
-Wrong: adapter deletion, unauthorized allowlist bypass, or deleting only PNG.
+Wrong: adapter deletion, unauthorized allowlist bypass, or deleting only the LyToday PNG.
 Correct: normalize the phrase in shared routing and call `DailyNews.clear_cache()`
 after authorization, with both dated paths owned by the service.
 

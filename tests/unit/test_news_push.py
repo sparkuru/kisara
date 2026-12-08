@@ -42,6 +42,7 @@ def test_main_wires_private_only_news_factory(
 ) -> None:
     """Personal-only startup injects the dated payload factory; empty targets do not."""
     settings = _settings(tmp_path, frozenset({"123"}) if enabled else frozenset())
+    settings = replace(settings, news_provider="lylme", news_api_url="http://news:4399/v2/60s")
     monkeypatch.setattr(Settings, "from_environment", lambda: settings)
     monkeypatch.setattr(SetuConfig, "load", lambda path: SetuConfig.disabled())
     captured = {}
@@ -51,6 +52,7 @@ def test_main_wires_private_only_news_factory(
 
         def __init__(self, **kwargs: Any) -> None:
             """Accept the normal startup cache configuration."""
+            captured["news_kwargs"] = kwargs
 
         def get(self) -> Any:
             """Provide the same shape used by the real news factory."""
@@ -78,6 +80,8 @@ def test_main_wires_private_only_news_factory(
     monkeypatch.setattr(bot_main, "create_adapter", create_adapter)
     assert bot_main.main() == 0
     assert captured["started"] and captured["closed"]
+    assert captured["news_kwargs"]["provider"] == "lylme"
+    assert captured["news_kwargs"]["api_url"] == "http://news:4399/v2/60s"
     if enabled:
         assert captured["factory"]() == OutgoingMessage("2026-09-27", ("base64://news",))
     else:
@@ -314,7 +318,7 @@ def test_labeled_fallback_completes_delivery_without_resend_after_publication(
     now = datetime(2026, 9, 27, 11, tzinfo=timezone(timedelta(hours=8)))
     news = DailyNews(
         cache_dir=tmp_path / "images", temp_dir=tmp_path / "html", reader=reader,
-        clock=lambda: now, renderer=lambda day, page: png,
+        clock=lambda: now, renderer=lambda day, page: png, provider="lylme",
     )
     factory_calls = []
     calls = []

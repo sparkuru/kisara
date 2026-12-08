@@ -1,6 +1,10 @@
 # Manual news and scheduled push have independent switches.
 enabled = true
 push_enabled = true
+# 60s is the default daily API (news and daily saying); lylme includes trends, history and almanac.
+provider = "60s" # Set to "lylme" to retain the previous HTML source.
+# api_url = "http://60s:4399/v2/60s" # Optional self-hosted 60s endpoint; defaults to https://60s.viki.moe/v2/60s.
+# The public 60s instance has limited quota. Restart the bot after changing the source.
 # IDs are strings. Private targets must have started the bot; groups must allow sends.
 # All targets must also be allowed in the TELEGRAM_* access settings.
 push_users = []

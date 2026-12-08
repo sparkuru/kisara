@@ -382,42 +382,15 @@ Switch back to the normal image-based runtime with:
 
 ## Feature operations
 
-Daily news reads the dated HTML from `https://60s.lylme.com/` on a cache miss.
-The validated source page is temporarily kept in `/tmp/kisara-daily-news-<uid>/`;
-the generated PNG is retained under the news `cache_dir` setting. In Compose,
-that image directory is `/app/state/daily-news` in the persistent `kisara_state`
-volume. `cache_days` in `config/onebot/features/news/config.toml` controls PNG retention.
-Older temporary HTML is pruned on the next HTML fetch or cleared by `/tmp`.
-When today's page says `今天的简讯未更新，下面是昨天的简讯！` above 15 valid
-headlines, `/news` sends that yesterday brief with the original warning in its
-text and prominently above the PNG's headlines. The reply and image distinguish
-the page date from headline freshness; official-engine replies include the
-warning as text. Fallback results own immutable image bytes in memory, so no
-fallback dated HTML or PNG is cached, and later requests or cache clearing
-cannot change an earlier result. Each fallback request refetches the provider.
-After publication, `/news` caches the fresh brief normally without manual
-clearing. Cached fallback or invalid HTML is discarded and fetched again.
-Stale page dates still return `Today's daily news is not yet available.`;
-duplicate notices and malformed or incomplete actual headline lists are errors.
-The image includes the page's headlines, hot lists, history, almanac, and quote.
-Set `font_paths` in the same feature file to an ordered list of font files;
-the first CJK-capable path inside the container is used, then bundled Noto CJK
-fonts are tried. A layout version change
-regenerates older images automatically. After changing fonts, remove that day's
-cached PNG to regenerate it.
+Daily news defaults to `provider = "60s"`, which reads `https://60s.viki.moe/v2/60s` and renders its daily headlines and saying. The upstream public instance has a limited quota and is intended for development; set `api_url` to a self-hosted or other trusted 60s instance when needed. The URL must be an absolute HTTP(S) endpoint without credentials, query parameters or fragments. It is visible in news replies and images, so do not put secrets in its path. Set `provider = "lylme"` to use the previous HTML source, which also includes hot lists, history and an almanac. Configure these options independently in `config/<engine>/features/news/config.toml`; the OneBot and Telegram examples show the available values. Restart the selected bot after changing TOML. Both manual requests and scheduled push use that engine's selected provider.
 
-Send `清除新闻缓存` to remove only the current China Standard Time day's
-`YYYYMMDD.png` and temporary `YYYYMMDD.html`. Surrounding whitespace and the
-optional `#` prefix are accepted; arguments are rejected. The command uses
-the existing user/group allowlists unless that engine publishes `news` through
-its public-feature list. Groups always require group enablement; chat may be
-disabled. It confirms removal or reports that
-no current-day cache exists. Clearing does not fetch, render, or send news;
-the next `/news` request fetches a fresh page and regenerates the image.
-Historical files and scheduled delivery records are preserved, so clearing
-does not cause completed scheduled pushes to resend. Unsafe temporary cache
-directories and filesystem failures return an error; retry after correcting
-the underlying permissions or storage problem.
+The generated PNG is retained under the news `cache_dir`; Compose uses `/app/state/daily-news` in the persistent `kisara_state` volume. `cache_days` controls retention for the selected source. The 60s image is isolated by endpoint, and the LyToday image retains the existing dated path, so changing provider or endpoint cannot reuse a different source's image. LyToday also temporarily stores validated HTML in `/tmp/kisara-daily-news-<uid>/` and prunes older HTML on the next fetch.
+
+When the 60s API still reports yesterday's date, the reply and image show that date and a warning. When today's LyToday page contains its publication-delay notice above 15 valid headlines, the warning is retained in the text and image and the displayed date identifies the page date. In either mode, fallback image bytes remain in memory, the fallback is not cached as today's news, and each later request refetches until publication. Older or future API data, stale LyToday pages and malformed responses fail without publishing a cached image.
+
+Set `font_paths` in the same feature file to an ordered list of font files; the first CJK-capable path inside the container is used, then bundled Noto CJK fonts are tried. A layout version change regenerates older images automatically. After changing fonts, clear the selected provider's current-day cache to regenerate the image.
+
+Send `清除新闻缓存` to remove the selected provider's current China Standard Time day PNG and, for LyToday, its temporary HTML. Surrounding whitespace and the optional `#` prefix are accepted; arguments are rejected. The command uses the existing user/group allowlists unless that engine publishes `news` through its public-feature list. Groups always require group enablement; chat may be disabled. It confirms removal or reports that no current-day cache exists. Clearing does not fetch, render or send news; the next `/news` request fetches fresh content and regenerates the image. Historical files, other provider caches and scheduled delivery records are preserved, so clearing does not cause completed scheduled pushes to resend. Unsafe LyToday temporary cache directories and filesystem failures return an error; retry after correcting the underlying permissions or storage problem.
 
 For scheduled OneBot news, copy `config/onebot/features/news/config.toml.example` to
 `config/onebot/features/news/config.toml` if needed and configure personal QQ numbers
